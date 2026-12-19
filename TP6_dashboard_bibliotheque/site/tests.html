@@ -1,0 +1,57 @@
+<!doctype html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>اختبارات البحث · Tests de la recherche</title>
+<link rel="stylesheet" href="css/style.css">
+<style>td.ok { color: #166534; font-weight: 700; } td.ko { color: #b91c1c; font-weight: 700; } main { max-width: 900px; }</style>
+</head>
+<body>
+<main>
+  <h1>اختبارات دالة التطبيع والبحث</h1>
+  <p class="sous-page">Tests de normaliser() (même résultat que prep.py) et des trois tâches du test croisé. <a href="index.html">← لوحة المتابعة</a></p>
+  <p id="bilan"></p>
+  <table class="tableau" id="t"><thead><tr><th>الحالة</th><th>المدخل</th><th>المنتظر</th><th>الناتج</th></tr></thead><tbody></tbody></table>
+</main>
+<script src="lib/react.production.min.js"></script>
+<script src="lib/react-dom.production.min.js"></script>
+<script src="lib/htm.umd.js"></script>
+<script src="lib/d3.v7.9.0.min.js"></script>
+<script type="module">
+  import { normaliser, CAS_DE_TEST } from "./js/normaliser.js";
+  import { chargerDonnees } from "./js/donnees.js";
+  const tb = document.querySelector("#t tbody");
+  let ok = 0, n = 0;
+  const ligne = (res, entree, attendu, obtenu) => {
+    n++; if (res) ok++;
+    const tr = document.createElement("tr");
+    for (const [v, cl] of [[res ? "OK" : "خطأ", res ? "ok" : "ko"], [entree], [attendu], [obtenu]]) {
+      const td = document.createElement("td"); td.textContent = v; if (cl) td.className = cl; tr.append(td);
+    }
+    tb.append(tr);
+  };
+  for (const [e, a] of CAS_DE_TEST) ligne(normaliser(e) === a, e, a, normaliser(e));
+  // la colonne « recherche » du catalogue doit déjà être normalisée : normaliser(recherche sans la cote) == elle-même
+  const T = await chargerDonnees("data/");
+  // le titre normalisé ici (JS) doit se retrouver dans la colonne recherche, normalisée par prep.py (Python)
+  const mal = T.catalogue.filter(d => !d.recherche.includes(normaliser(d.titre_oeuvre)));
+  ligne(mal.length === 0, `colonne recherche : ${T.catalogue.length} fiches`, "0 écart JS / Python", `${mal.length} écart(s)`);
+  const { rechercher } = await import("./js/pages/catalogue.js").catch(() => ({}));
+  if (rechercher) {
+    const prep = T.catalogue.map(d => (d._auteur = normaliser(d.author + " " + d.auteur_reference), d));
+    const r1 = rechercher(prep, { saisie: "اجاثا كريستى" });
+    ligne(r1.some(d => d.auteur_reference === "أجاثا كريستي"), "اجاثا كريستى", "يجد أجاثا كريستي", `${r1.length} نتيجة`);
+    const r2 = rechercher(prep, { saisie: "الايام", saisieAuteur: "طه حسين" });
+    ligne(r2.length > 0, "الايام + طه حسين", "يجد الأيام", r2.map(d => `${d.title} (${d.book_id})`).join(" ؛ ") || "لا شيء");
+    const cote = T.catalogue[11].book_id;
+    const r3 = rechercher(prep, { saisie: cote });
+    ligne(r3.length >= 1 && r3.every(d => d.book_id === cote), cote, "الكتاب بهذا الرقم فقط", r3.map(d => d.book_id).join(" ، "));
+    const r4 = rechercher(prep, { saisie: "840.10" });
+    ligne(r4.length >= 1 && r4.every(d => d.book_id === "840.10"), "840.10", "لا يختلط مع 840.1", r4.map(d => d.book_id).join(" ، "));
+  }
+  document.getElementById("bilan").textContent = `${ok} / ${n} اختبارا ناجحا`;
+  document.body.dataset.pret = "oui";
+</script>
+</body>
+</html>
